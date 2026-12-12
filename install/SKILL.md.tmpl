@@ -1,0 +1,27 @@
+---
+name: dev-flow
+description: 用 dev-flow 开发流程做一个任务（按风险分档、先红后绿、独立审查）；项目没接入时先接入。
+disable-model-invocation: true
+---
+
+# dev-flow
+
+本文件由 dev-flow 的 install/link-skill.sh 生成，要改就改模板 install/SKILL.md.tmpl 再重跑。
+
+本 skill 只负责启动，不定义规则。先在目标工作区里运行 `{{FLOW}}/scripts/flow-start.sh`，按退出码走下面两条路。
+
+## 退出码 0：开工
+
+按输出通读规则文件，然后处理用户随命令给出的任务；没给就问要做什么。
+
+审查模型：用户随命令点名了就用点名的；没点名就按 `core/review.md` 查本机替补表 `~/.config/dev-flow/review-fallback.conf`，用你自己（主模型）同厂商低一档的模型，不停下问，在 handoff 里申报「同厂商」和实际型号；表里没有匹配你的行时才停下问。接力的新会话用卡 `checklist.md` 里记下的模型。每次派发审查都用 `--prefer` 传入。候选写成 `omp:<provider/model>`、`agy:<model-id>`（如 `agy:gemini-4-neon-high`）或 `claude:<型号>`（如 `claude:sonnet`，走 Claude CLI）；要用的通道没装（`omp` / `agy` / `claude` 不在 PATH）就告诉用户先装，审查只经过这三条通道。不要读 key 文件。
+
+## 退出码 3：先接入
+
+门禁还没加载，本会话**不要开始实现任务**。
+
+1. 运行 `{{FLOW}}/install/setup.sh`，不加 `--force`。它因为工作区已有别的流程文件而停下时，把输出原样告诉用户并结束；用户看过并明确同意后才加 `--force`。
+2. 输出里还有 FAIL 时，按下面处理，处理完重跑第 1 步：
+   - `profile.md` 还是模板：读仓库的 `CLAUDE.md`、`AGENTS.md`、README 和构建配置，起草这个文件。仓库里查不到的项问用户或写「无」，不要编命令。**给用户看过并确认后**才算完成。
+   - 其它 FAIL：把原文告诉用户，不要自己绕过。
+3. 全部通过后告诉用户：门禁只在会话启动时加载，要退出当前工具，在这个目录重新打开，再运行一次这个命令。

@@ -1,0 +1,6 @@
+# One-shot config overlay for reviewer processes (omp --config <this file>).
+# --no-session only stops writing a session file; it does not stop recall from
+# omp's cross-session memory. Reviewers must not see the author's earlier
+# reasoning or other tasks' notes (core/adapter-contract.md §6).
+memory:
+  backend: "off"

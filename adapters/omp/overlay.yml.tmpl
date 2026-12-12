@@ -1,0 +1,25 @@
+# Project-level omp config for dev-flow (install.sh writes it to <worktree>/.omp/config.yml).
+# omp loads it on its own in that worktree; the global omp config is untouched.
+extensions:
+  - "{{FLOW}}/adapters/omp/dev-flow.ts"
+bash:
+  # Text patterns, matched on the whole command and then on each `&&` segment.
+  # An absolute path such as /usr/bin/git bypasses them (seen in the old flow).
+  # Interactive sessions only: `prompt` fails outright under `omp -p`. Reviewer
+  # processes load this file too but have no bash tool.
+  patterns:
+    - { match: "*rm -rf*", approval: deny }
+    - { match: "*rm -fr*", approval: deny }
+    - { match: "sudo *", approval: deny }
+    - { match: "git push --force*", approval: deny }
+    - { match: "git push -f *", approval: deny }
+    - { match: "git worktree add*", approval: deny }
+    - { match: "git -C * worktree add*", approval: deny }
+    - { match: "git reset --hard*", approval: deny }
+    - { match: "git clean -*", approval: deny }
+    - { match: "gh repo delete*", approval: deny }
+    - { match: "gh pr merge*", approval: prompt }
+    - { match: "find * -delete*", approval: deny }
+    - { match: "find * -exec *", approval: deny }
+    - { match: "ssh *", approval: prompt }
+{{PROJECT_PATTERNS}}

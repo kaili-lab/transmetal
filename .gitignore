@@ -1,0 +1,4 @@
+# Local notes, never committed.
+private/
+__pycache__/
+.DS_Store
