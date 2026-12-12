@@ -58,6 +58,9 @@ if [ "$SOURCE" = clear ] && [ -n "$SID" ] && grep -qxF -- "$SID" "$STATE/active-
   rm -f "$STATE/active-card-owner"
 fi
 if [ -n "$SID" ]; then printf '%s\n' "$SID" > "$STATE/session-id" 2>/dev/null; fi
+# Compacting continues the same process, so it does not prove the hooks were loaded again.
+if [ "$SOURCE" = compact ]; then devflow_mark_loaded "$STATE" "$SID" keep; else devflow_mark_loaded "$STATE" "$SID"; fi
+find "$STATE/loaded" -type f -mtime +30 -delete 2>/dev/null || true
 
 # For the user's eyes, never the model's context: with this line in context (it names the
 # start command), omp's model went looking for the skill and started the flow unasked

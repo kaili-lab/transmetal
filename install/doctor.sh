@@ -60,7 +60,9 @@ done
 
 # Claude: the settings the tool will actually load must point at this flow's hooks.
 S="$ROOT/.claude/settings.local.json"
-if [ -f "$S" ]; then
+if [ -f "$S" ] && ! devflow_has_tool "$ROOT" claude; then
+  warn "没装 Claude 接入层（.claude/settings.local.json 不是本流程写的）"
+elif [ -f "$S" ]; then
   if "$DEVFLOW_PY" - "$S" "$DEVFLOW_HOME" <<'PY'
 import json, sys
 s, flow = sys.argv[1], sys.argv[2]
@@ -72,7 +74,7 @@ stale = [c for c in cmds if any(n in c for n in need) and not c.startswith(flow)
 if missing or stale:
     print("missing:", missing, "old-flow hooks:", stale); sys.exit(1)
 PY
-  then ok "Claude hooks 指向本流程"; else fail "Claude hooks 不对（见上一行）：重跑 install.sh"; fi
+  then ok "Claude hooks 指向本流程"; else fail "Claude hooks 不对（见上一行）：重跑 install/setup.sh"; fi
 else
   warn "没有 .claude/settings.local.json（没装 Claude 接入层）"
 fi
@@ -88,9 +90,11 @@ if [ -f "$HOME/.claude/skills/dev-flow/SKILL.md" ] && sed "s|{{FLOW}}|$DEVFLOW_H
 else warn "dev-flow skill 没注册或不是最新，没法用它开工：运行 $DEVFLOW_HOME/install/link-skill.sh"; fi
 
 # omp
-if [ -f "$ROOT/.omp/config.yml" ]; then
+if [ -f "$ROOT/.omp/config.yml" ] && ! devflow_has_tool "$ROOT" omp; then
+  warn "没装 omp 接入层（.omp/config.yml 不是本流程写的）"
+elif [ -f "$ROOT/.omp/config.yml" ]; then
   if grep -q 'DEVFLOW.local.md' "$ROOT/.omp/config.yml"; then fail "omp 项目配置还在默认加载入口（重跑 install/setup.sh）"; fi
-  grep -qF "$DEVFLOW_HOME/adapters/omp/dev-flow.ts" "$ROOT/.omp/config.yml" && ok "omp 扩展指向本流程" || fail "omp 扩展没有指向本流程（重跑 install.sh）"
+  grep -qF "$DEVFLOW_HOME/adapters/omp/dev-flow.ts" "$ROOT/.omp/config.yml" && ok "omp 扩展指向本流程" || fail "omp 扩展没有指向本流程（重跑 install/setup.sh）"
   command -v omp >/dev/null 2>&1 || warn "PATH 里没有 omp"
 else
   warn "没有 omp 项目配置（没装 omp 接入层）"
@@ -98,7 +102,9 @@ fi
 
 # agy
 AGY_H="$ROOT/.agents/hooks.json"
-if [ -f "$AGY_H" ]; then
+if [ -f "$AGY_H" ] && ! devflow_has_tool "$ROOT" agy; then
+  warn "没装 agy 接入层（.agents/hooks.json 不是本流程写的）"
+elif [ -f "$AGY_H" ]; then
   if "$DEVFLOW_PY" - "$AGY_H" "$DEVFLOW_HOME" <<'PY'
 import json, os, shlex, subprocess, sys
 p, flow = sys.argv[1], sys.argv[2]
@@ -132,7 +138,7 @@ for py in sorted({shlex.split(c)[0] for c in cmds if bridge in c}):
     if not ok:
         print("hook interpreter does not run:", py); sys.exit(1)
 PY
-  then ok "agy hooks 指向本流程"; else fail "agy hooks 不对（见上一行）：重跑 install.sh"; fi
+  then ok "agy hooks 指向本流程"; else fail "agy hooks 不对（见上一行）：重跑 install/setup.sh"; fi
 else
   warn "没有 .agents/hooks.json（没装 agy 接入层）"
 fi

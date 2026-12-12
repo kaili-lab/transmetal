@@ -5,6 +5,9 @@ FLOW="$(cd "$(dirname "$0")/.." && pwd -P)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/devflow-install.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 export DEVFLOW_CONFIG_DIR="$T/config" DEVFLOW_STATE_DIR="$T/state"
+# The suite itself runs inside Claude Code or omp sessions; their ids would make active-card.sh record an
+# owner and flow-start.sh look for a session that never started here.
+unset CLAUDE_CODE_SESSION_ID PI_SESSION_ID
 PASS=0; FAIL=0
 ok()  { echo "  ok   $1"; PASS=$((PASS+1)); }
 bad() { echo "  not ok  $1"; FAIL=$((FAIL+1)); }
@@ -47,6 +50,7 @@ t "原有 .omp/config.yml 是符号链接：备份链接，不改它指向的文
 t ".omp/config.yml 不进 git" 'grep -qx .omp/config.yml "$T/wt/.git/info/exclude"'
 t "agy hooks 指向本流程且保留原有其它 hook" 'grep -qF "$FLOW/adapters/agy/hook.py" "$T/wt/.agents/hooks.json" && grep -q keep-hook "$T/wt/.agents/hooks.json"'
 t "原有 .agents/hooks.json 是符号链接：备份链接，不改它指向的文件" '[ "$(cat "$GD/dev-flow/backup/agy-hooks.json.link")" = "$T/old-agy-hooks.json" ] && ! grep -q dev-flow "$T/old-agy-hooks.json" && [ ! -L "$T/wt/.agents/hooks.json" ]'
+t "生成的 JSON 以换行结尾（检查全仓的 Prettier 会因为缺换行报错，2026-12-12）" '[ -z "$(tail -c 1 "$T/wt/.claude/settings.local.json")" ] && [ -z "$(tail -c 1 "$T/wt/.agents/hooks.json")" ]'
 t ".agents/hooks.json 不进 git" 'grep -qx .agents/hooks.json "$T/wt/.git/info/exclude"'
 t "忽略规则写进目标仓库，而不是调用者所在的仓库" 'grep -qx .omp/config.yml "$T/wt/.git/info/exclude" && ! grep -qx .omp/config.yml "$FLOW/.git/info/exclude" 2>/dev/null'
 t "卡片根目录建好了" '[ -d "$T/cards/requirements" ] && [ -d "$T/cards/metrics" ]'
@@ -92,8 +96,6 @@ t "project-hook 转发 stop，退出码原样" '[ "$RC" = 2 ] && printf "%s" "$O
 OUT3="$(cd "$T/wt" && printf '{"cwd":"%s"}' "$T/wt" | bash "$FLOW/scripts/hooks/project-hook.sh" post-tool 2>&1)"; RC=$?
 t "没配置的事件直接 exit 0" '[ "$RC" = 0 ] && [ -z "$OUT3" ]'
 mkdir -p "$T/cards/requirements/2026/DF-2026-0001-x"; printf -- '---\nid: x\n---\n' > "$T/cards/requirements/2026/DF-2026-0001-x/requirement.md"; printf -- '- [ ] 第一行\n' > "$T/cards/requirements/2026/DF-2026-0001-x/checklist.md"
-# The suite itself runs inside Claude Code or omp sessions; their ids would make active-card.sh record an owner.
-unset CLAUDE_CODE_SESSION_ID PI_SESSION_ID
 (cd "$T/wt" && bash "$FLOW/scripts/active-card.sh" set "$T/cards/requirements/2026/DF-2026-0001-x" >/dev/null)
 # Mtimes are one second apart at best here, so each case sets them by hand: card set after this session began.
 armed() { touch -t 202001010000 "$GD/dev-flow/session-started"; touch -t 202001020000 "$GD/dev-flow/active-card"; }
@@ -123,6 +125,31 @@ t "未启用目录不注入" '[ -z "$OUT5" ]'
 OWN="$GD/dev-flow/active-card-owner"
 # A second session opened in the same worktree was told to take the card over while the first was still working (2026-12-12).
 fsid() { (cd "$T/wt" && env "$@" bash "$FLOW/scripts/flow-start.sh"); }
+# The gates belong to a session, not to the workspace (2026-12-12): a session opened in another
+# directory ran flow-start here, got exit 0, and its pushes would have met no gate at all.
+fsrc() { fsid "$@" >/dev/null 2>"$T/fserr"; echo $?; }
+LOADED="$GD/dev-flow/loaded"
+t "没在这里启动的会话：不放行，说明要在这里新开" '[ "$(fsrc CLAUDE_CODE_SESSION_ID=stranger)" = 3 ] && grep -q "本会话没有加载.*setup.sh.*新开会话" "$T/fserr"'
+ss '"source":"startup","session_id":"first"'; ss '"source":"startup","session_id":"second"'
+t "  在这里启动过的会话放行，后开的会话不影响先开的" '[ "$(fsrc CLAUDE_CODE_SESSION_ID=first)$(fsrc CLAUDE_CODE_SESSION_ID=second)" = 00 ]'
+t "  omp 在 Claude 里启动时看 omp 的会话号" '[ "$(fsrc PI_SESSION_ID=stranger CLAUDE_CODE_SESSION_ID=first)" = 3 ]'
+turn() { (cd "$T/wt" && printf '{"cwd":"%s","session_id":"%s"}' "$T/wt" "$1" | bash "$FLOW/scripts/hooks/active-card-context.sh" >/dev/null); }
+mv "$GD/dev-flow/active-card" "$T/card-aside"; turn switched; mv "$T/card-aside" "$GD/dev-flow/active-card"
+t "  会话中途换了会话号（omp 切换会话不触发启动事件）：每轮 hook 补记，没有活动卡也记" '[ "$(fsrc PI_SESSION_ID=switched)" = 0 ]'
+touch -t 201901010000 "$LOADED/first"
+t "  启动早于最近一次安装：不放行" '[ "$(fsrc CLAUDE_CODE_SESSION_ID=first)" = 3 ]'
+turn first; ss '"source":"compact","session_id":"first"'
+t "  每轮 hook 和 compact 不会把它变新" '[ "$(fsrc CLAUDE_CODE_SESSION_ID=first)" = 3 ]'
+ss '"source":"resume","session_id":"first"'
+t "  重新打开（resume）后放行" '[ "$(fsrc CLAUDE_CODE_SESSION_ID=first)" = 0 ]'
+ss '"source":"startup","session_id":"../evil"'
+t "  会话号带路径字符：不写文件" '[ ! -e "$GD/dev-flow/evil" ]'
+ss '"source":"startup","session_id":"other"'
+# agy exports no session id. When only other tools are installed here it has no gates either.
+mv "$T/wt/.agents/hooks.json" "$T/agy-aside"
+t "认不出工具、又没装 agy 接入层：不放行，给出补装命令" '[ "$(fsrc -u CLAUDECODE -u OMPCODE -u CURSOR_VERSION -u DEVFLOW_CALLER)" = 3 ] && grep -q -- "--tools agy" "$T/fserr"'
+mv "$T/agy-aside" "$T/wt/.agents/hooks.json"
+t "  装了就照旧放行" '[ "$(fsrc -u CLAUDECODE -u OMPCODE -u CURSOR_VERSION -u DEVFLOW_CALLER)" = 0 ]'
 (cd "$T/wt" && CLAUDE_CODE_SESSION_ID=first bash "$FLOW/scripts/active-card.sh" set "$T/cards/requirements/2026/DF-2026-0001-x" >/dev/null)
 OUT9="$(fsid CLAUDE_CODE_SESSION_ID=second)"
 t "别的会话设的活动卡：开工回执要求先问用户" 'printf "%s" "$OUT9" | grep -q "活动卡属于另一个会话" && printf "%s" "$OUT9" | grep -q "先问用户"'
@@ -255,7 +282,7 @@ g init -q -b main "$T/wt5" && g -C "$T/wt5" commit -q --allow-empty -m init
 g -C "$T/wt5" remote add origin "$T/remote.git" && g -C "$T/wt5" fetch -q origin
 mkdir -p "$T/wt5/.claude" "$T/wt5/.agents"; echo '{}' > "$T/wt5/.claude/settings.local.json"; echo '{}' > "$T/wt5/.agents/hooks.json"
 t "DEVFLOW_PY 覆盖解释器：link-skill" 'used bash "$FLOW/install/link-skill.sh" && [ "$USED_RC" = 0 ] && [ -f "$T/user/.agents/skills/dev-flow/SKILL.md" ]'
-t "  setup（含 install、doctor）" 'used bash "$FLOW/install/setup.sh" --worktree "$T/wt5" --profile p && [ "$USED_RC" = 0 ]'
+t "  setup（含 install、doctor）" 'used bash "$FLOW/install/setup.sh" --worktree "$T/wt5" --profile p --tools claude,omp,agy && [ "$USED_RC" = 0 ]'
 t "  install" 'used bash "$FLOW/install/install.sh" --worktree "$T/wt5" --profile p && [ "$USED_RC" = 0 ]'
 t "  doctor，并报出用的是哪个" 'used bash "$FLOW/install/doctor.sh" --worktree "$T/wt5" && [ "$USED_RC" = 0 ] && grep -qF "OK   python3（${MYPY}）" "$T/py-out"'
 # agy runs the command text long after install, without DEVFLOW_PY in its environment: the

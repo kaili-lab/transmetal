@@ -36,6 +36,9 @@ ROOT="${ROOT:-$PWD}"
 devflow_enabled "$ROOT" || exit 0
 
 STATE="$(devflow_state "$ROOT")"
+# This hook firing shows the session has the gates. It covers a session id that changed without
+# a session-start event (omp switching sessions in one process) and sessions older than the record.
+devflow_mark_loaded "$STATE" "$SID" keep
 PTR="$STATE/active-card"
 [ -s "$PTR" ] || exit 0
 # The pointer outlives sessions and is shared by every conversation in this worktree.

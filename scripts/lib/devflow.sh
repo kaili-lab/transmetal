@@ -103,8 +103,29 @@ devflow_branch_key() {
   printf '%s' "$b" | tr '/ ' '__'
 }
 
-# Which agent tool is calling. Attribution only, never a decision input.
-# Inherited variables mislabel nested launches (e.g. Claude started inside omp).
+# Whether install.sh has set up a tool here: it leaves a backup entry for every file it takes over.
+# The tool's config file alone proves nothing, it may be the project's or the user's own.
+devflow_has_tool() { # <worktree> claude|omp|agy
+  local n b
+  devflow_enabled "$1" || return 1
+  case "$2" in claude) n=settings.local.json ;; omp) n=omp-config.yml ;; agy) n=agy-hooks.json ;; *) return 1 ;; esac
+  b="$(devflow_state "$1")/backup/$n"
+  [ -e "$b" ] || [ -e "$b.link" ] || [ -e "$b.absent" ]
+}
+
+# Records that a session has this workspace's gates: one file per session id, its mtime is when.
+# flow-start.sh compares it with the install marker. [keep]: do not refresh an existing record,
+# for callers that fire in the middle of a session and so do not prove a reload.
+devflow_mark_loaded() { # <state> <session-id> [keep]
+  case "$2" in ""|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  mkdir -p "$1/loaded" 2>/dev/null || return 0
+  if [ "${3:-}" = keep ] && [ -e "$1/loaded/$2" ]; then return 0; fi
+  : > "$1/loaded/$2" 2>/dev/null || return 0
+}
+
+# Which agent tool is calling. Never a gate decision: inherited variables mislabel nested
+# launches (e.g. Claude started inside omp). Used for attribution, for setup.sh's default
+# --tools, and by flow-start.sh to notice a tool that gives no session id.
 devflow_caller() {
   # An adapter that knows who it is says so explicitly; that wins over inherited variables.
   if [ -n "${DEVFLOW_CALLER:-}" ]; then echo "$DEVFLOW_CALLER"

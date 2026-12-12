@@ -8,8 +8,8 @@
 # self-check findings. Nothing here loads by default, so a conversation that is not a
 # task never carries it. Read-only.
 #
-# Exit: 0 printed; 3 not installed here, or no session has started since installing, so
-# the gates are not loaded.
+# Exit: 0 printed; 3 not installed here, or this session does not have the gates: none has
+# started since installing, or this one was opened elsewhere or before the last install.
 set -u
 # shellcheck source=lib/devflow.sh
 . "$(cd "$(dirname "$0")" && pwd -P)/lib/devflow.sh"
@@ -24,6 +24,19 @@ STATE="$(devflow_state "$ROOT")"
 # Gates load at session start, and only a session start writes the receipt.
 if [ ! -f "$STATE/receipt" ] || [ "$STATE/enabled" -nt "$STATE/receipt" ]; then
   echo "flow-start.sh: 门禁没有加载（安装之后还没有开过新会话）。退出当前工具，在 ${ROOT} 重新打开" >&2
+  exit 3
+fi
+# The receipt only shows that some session loaded them. A session opened in another directory got
+# exit 0 here while its own pushes met no gate (2026-12-12). Same id source as active-card.sh.
+SID="${PI_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+if [ -n "$SID" ]; then
+  if [ ! -f "$STATE/loaded/$SID" ] || [ "$STATE/enabled" -nt "$STATE/loaded/$SID" ]; then
+    echo "flow-start.sh: 本会话没有加载这个工作区的门禁（它不是在这里启动的、启动早于最近一次安装，或者这里没装当前工具的接入层）。先在 ${ROOT} 里跑 $DEVFLOW_HOME/install/setup.sh（装过的不会重复装），再在那里新开会话开工" >&2
+    exit 3
+  fi
+# Claude Code and omp always give an id, agy never does, and its gates may not be installed here.
+elif [ "$(devflow_caller)" = "?" ] && ! grep -qs 'adapters/agy/hook.py' "$ROOT/.agents/hooks.json"; then
+  echo "flow-start.sh: 认不出当前工具，按 agy 处理，而这个工作区没装 agy 的门禁。先跑 $DEVFLOW_HOME/install/setup.sh --tools agy，再在 ${ROOT} 新开会话" >&2
   exit 3
 fi
 
@@ -73,13 +86,12 @@ CARD="$(head -n 1 "$STATE/active-card" 2>/dev/null || true)"
 if [ -n "$CARD" ]; then
   SET_AT="$(date -r "$STATE/active-card" '+%F %H:%M' 2>/dev/null || echo '?')"
   if [ "$CARD" = "$DEVFLOW_HOME/core/templates/light" ]; then RESUME="active-card.sh light"; else RESUME="active-card.sh set $CARD"; fi
-  # Same id source as active-card.sh. A different owner may still be working: a second session
+  # A different owner may still be working: a second session
   # opened by mistake was told to take the card over mid-task (2026-12-12). Whether the owner is
   # alive cannot be told from here, and handing a card to a new session is a normal step
   # (workflow.md「接力停点」), so this asks instead of refusing. Once its PR is up there is
   # nothing to wait for.
   OWNER="$(head -n 1 "$STATE/active-card-owner" 2>/dev/null || true)"
-  SID="${PI_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
   PR_UP=""
   [ "$(head -n 1 "$STATE/active-card-delivered" 2>/dev/null || true)" != "$CARD" ] || PR_UP="已建过 PR，"
   if [ -z "$PR_UP" ] && [ -n "$OWNER" ] && [ -n "$SID" ] && [ "$OWNER" != "$SID" ]; then

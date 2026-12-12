@@ -33,7 +33,7 @@
 
 - 会话开始时，接入层把一行回执（流程版本、已挂上的门禁、本工具不支持的项）显示给用户，同时把同样内容写进 `$GIT_DIR/dev-flow/receipt`。
 - 回执**不进模型上下文**，接入层在会话开始时也不注入规则：大多数对话不是任务，而且 2026-11-09 实测，omp 的模型看到这一行后会自己启动流程。规则由用户手动运行 `dev-flow` skill 开工时读取，模型不能自己触发。每轮的 checklist 也只注入给设置活动卡的会话：接入层调用 `scripts/hooks/active-card-context.sh` 时，除了 `cwd` 还要把会话 id 放进 `session_id`，取工具在 shell 环境里给同一会话的那个值（`active-card.sh` 从环境变量记下定卡会话，见该脚本开头）；不传时退回按工作区里最近一次会话开始判断，同一工作区并行的会话会互相影响。
-- `install/doctor.sh` 读文件核对，`scripts/flow-start.sh` 靠它判断安装之后门禁是否已加载，都不靠模型自述。工具做不到写回执时，在 `capabilities.md` 记为缺口。
+- `install/doctor.sh` 读文件核对，`scripts/flow-start.sh` 靠它判断安装之后门禁是否已加载，都不靠模型自述。回执只说明**有会话**加载过；工具把会话号传给 hook 和 shell 时（Claude Code、omp），hook 另在 `$GIT_DIR/dev-flow/loaded/` 按会话号留记录，`flow-start.sh` 据此核对**本会话**，没有记录就不放行。工具做不到写回执时，在 `capabilities.md` 记为缺口。
 
 ## 6. 只读审查
 

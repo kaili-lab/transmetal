@@ -17,7 +17,7 @@
 | 一条命令安装、skill 入口 | `setup.sh` 只补缺的，工作区已有别的流程文件时停下；`link-skill.sh` 注册全局 skill，是唯一写到工作区之外的脚本 | `tests/test-setup.sh`；2026-11-08 真实 omp 和 Claude Code 在临时项目里走通：发现 skill、安装、起草配置、重开后识别已生效；没在第二台电脑上走过 |
 | Claude 接入层 | hook、权限基线、入口模板、能力清单 | 安装测试 + 旧流程对 Claude hook 输出可见性的实测 |
 | omp 接入层 | 扩展（门禁、eval / github 拦截、注入、收尾、打点）、项目配置模板、能力清单 | 真实 omp 冒烟（2026-11-01，临时仓库）：回执注入、merge 拦截、无指纹 push、`cwd` 跨工作区 push 都按预期。2026-11-08 在测试工作区开工冒烟：回执、checklist 注入正常，模型走的是本流程。2026-11-08 真实 omp 测了门禁：bash（含 async、pty）、eval、task 子代理的无指纹 push 全部被拒，记录指纹后放行；收尾续跑没实测 |
-| agy 接入层（2026-12-05） | `adapters/agy/hook.py` 把 agy 的 hook 事件转给核心脚本（门禁、MCP 门禁、回执、每轮 checklist、收尾）；`setup.sh` / `install.sh` 默认安装，写 `.agents/hooks.json`；能力清单 | `tests/test-agy-adapter.sh`（假的核心脚本）、`tests/test-install.sh`（生成的命令交给 shell 能跑出回执）。**没有留下真实 agy 会话里 hook 触发的验证记录**。skill 入口 2026-12-12 在 agy 1.5.29 的无头模式实测：`link-skill.sh` 注册后 `/dev-flow` 能展开，模型看不到它、不会自己触发；交互界面没测 |
+| agy 接入层（2026-12-05） | `adapters/agy/hook.py` 把 agy 的 hook 事件转给核心脚本（门禁、MCP 门禁、回执、每轮 checklist、收尾）；`setup.sh` 认不出当前工具时（agy、终端）首次安装会带上它，在 Claude Code 或 omp 里运行时不装（2026-12-12 起），写 `.agents/hooks.json`；能力清单 | `tests/test-agy-adapter.sh`（假的核心脚本）、`tests/test-install.sh`（生成的命令交给 shell 能跑出回执）。**没有留下真实 agy 会话里 hook 触发的验证记录**。skill 入口 2026-12-12 在 agy 1.5.29 的无头模式实测：`link-skill.sh` 注册后 `/dev-flow` 能展开，模型看不到它、不会自己触发；交互界面没测 |
 
 ## 没做的（有意留到后面）
 

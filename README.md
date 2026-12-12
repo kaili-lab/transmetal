@@ -121,7 +121,8 @@ The reviewer is a separate `claude` process with read-only file tools and none o
 <details>
 <summary><b>What gets installed, and how to undo it</b></summary>
 
-- `install/setup.sh` writes hooks and permissions into that workspace only: `.claude/settings.local.json`, `.omp/config.yml` and `.agents/hooks.json`. Originals are backed up first. If it finds another workflow's files, it stops and asks for `--force`.
+- `install/setup.sh` writes hooks and permissions into that workspace only, one file per tool: `.claude/settings.local.json`, `.omp/config.yml` and `.agents/hooks.json`. Run from Claude Code or omp, it installs only that tool; running it later from another tool adds that one. From `agy` or a plain terminal it cannot tell the tool: a first run installs all three unless you pass something like `--tools claude`, and later runs only refresh what is there, so add agy with `--tools agy`. Originals are backed up first. If it finds another workflow's files, it stops and asks for `--force`.
+- These files are listed only in git's local exclude file (`.git/info/exclude`), which formatters do not read. If your project checks the whole repository with Prettier and sets `singleQuote`, `.omp/config.yml` fails that check; add it to `.prettierignore`.
 - `install/uninstall.sh` restores the originals. `install/link-skill.sh --remove` unregisters the skill.
 - `install/doctor.sh` checks that the gates are really wired up.
 - Without `/dev-flow`, the agent chats and edits as usual, but the push gate in that workspace stays on.

@@ -7,6 +7,8 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/devflow-setup.XXXXXX")" || exit 1
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" DEVFLOW_CONFIG_DIR="$T/config" DEVFLOW_STATE_DIR="$T/state"
 mkdir -p "$HOME" "$T/remotes"
+# setup.sh picks the tools from the caller; the suite itself runs inside one of them.
+unset CLAUDECODE OMPCODE CURSOR_VERSION DEVFLOW_CALLER
 PASS=0; FAIL=0
 ok()  { echo "  ok   $1"; PASS=$((PASS+1)); }
 bad() { echo "  not ok  $1"; FAIL=$((FAIL+1)); }
@@ -49,6 +51,40 @@ g -C "$T/shop" worktree add -q --detach "$T/shop-two" >/dev/null 2>&1
 bash "$SETUP" --worktree "$T/shop-two" >/dev/null 2>&1
 t "同仓库的 linked worktree 共用一份配置" '[ $? = 0 ] && [ "$(cat "$(git -C "$T/shop-two" rev-parse --absolute-git-dir)/dev-flow/enabled")" = shop ] && [ ! -e "$DEVFLOW_CONFIG_DIR/profiles/shop-two" ]'
 t "默认工作区是当前目录" '(cd "$T/shop" && bash "$SETUP" >/dev/null 2>&1)'
+
+# --- Which tools get installed (2026-12-12: the other two tools' files failed a project's Prettier check)
+tools() { # <worktree>: which adapters are present
+  local o=""
+  [ -f "$1/.claude/settings.local.json" ] && o="$o claude"
+  [ -f "$1/.omp/config.yml" ] && o="$o omp"
+  [ -f "$1/.agents/hooks.json" ] && o="$o agy"
+  echo "${o# }"
+}
+t "认不出在哪个工具里运行：三个都装" '[ "$(tools "$T/shop")" = "claude omp agy" ]'
+new_repo solo
+CLAUDECODE=1 bash "$SETUP" --worktree "$T/solo" >/dev/null 2>&1
+t "在 Claude Code 里运行：只装 claude" '[ "$(tools "$T/solo")" = claude ]'
+bash "$SETUP" --worktree "$T/solo" >/dev/null 2>&1
+t "  在终端重跑：只刷新已装的" '[ "$(tools "$T/solo")" = claude ]'
+printf '{"hooks":{}}' > "$T/solo/.claude/settings.local.json"
+OMPCODE=1 bash "$SETUP" --worktree "$T/solo" >/dev/null 2>&1
+t "  之后在 omp 里运行：补装 omp，已装的 claude 一起刷新" '[ "$(tools "$T/solo")" = "claude omp" ] && grep -q ship-gate "$T/solo/.claude/settings.local.json"'
+mkdir -p "$T/solo/.agents"; printf 'not json' > "$T/solo/.agents/hooks.json"
+bash "$SETUP" --worktree "$T/solo" --tools agy >/dev/null 2>&1
+t "  补装的工具已有别人的配置：照样停下，不改" '[ $? = 65 ] && [ "$(cat "$T/solo/.agents/hooks.json")" = "not json" ]'
+new_repo mixed; mkdir -p "$T/mixed/.omp"; printf 'mine: 1\n' > "$T/mixed/.omp/config.yml"
+CLAUDECODE=1 bash "$SETUP" --worktree "$T/mixed" --profile shop >/dev/null 2>&1; RC=$?
+t "不装的工具有自己的配置：照样就绪（doctor 不当成装坏了），也不碰它" '[ "$RC" = 0 ] && [ "$(cat "$T/mixed/.omp/config.yml")" = "mine: 1" ]'
+OMPCODE=1 bash "$SETUP" --worktree "$T/mixed" >/dev/null 2>&1
+t "  之后要装它：停下，不改" '[ $? = 65 ] && [ "$(cat "$T/mixed/.omp/config.yml")" = "mine: 1" ]'
+
+new_repo mixed2; mkdir -p "$T/mixed2/.claude" "$T/mixed2/.agents"
+printf '{"permissions":{"allow":["Bash(ls)"]}}' > "$T/mixed2/.claude/settings.local.json"; printf '{"theirs":{}}' > "$T/mixed2/.agents/hooks.json"
+OMPCODE=1 bash "$SETUP" --worktree "$T/mixed2" --profile shop >/dev/null 2>&1
+t "  从 omp 装，claude 和 agy 的文件是别人的：同样就绪" '[ $? = 0 ]'
+OUT="$(bash "$SETUP" --worktree "$T/mixed2" --profile shop 2>&1)"
+t "认不出工具又没装 agy：写明在 agy 里要加 --tools agy" 'printf "%s" "$OUT" | grep -q -- "--tools agy"'
+t "--help 只打印说明" '! bash "$SETUP" --help | grep -q "^set "'
 
 # --- A workspace that already belongs to something else
 new_repo other

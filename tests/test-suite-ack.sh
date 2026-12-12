@@ -199,6 +199,7 @@ echo "=== 声明变化与回执 ==="
 check "configured 输出栈名" "$( cd "$T/p" && bash "$SA" configured 2>/dev/null )" svc
 sleep 1; printf 'x\t· 工具 claude-code ·\n' > "$PGD/dev-flow/receipt"
 FS="$FLOW/scripts/flow-start.sh"
+unset PI_SESSION_ID CLAUDE_CODE_SESSION_ID; export DEVFLOW_CALLER=claude   # flow-start 核对本会话，别用跑测试的那个会话的号和工具
 check "开工回执：已声明时列出栈名" "$( cd "$T/p" && bash "$FS" 2>/dev/null | grep -c '全量回归：已声明套件 svc' )" 1
 sed -i.bak '/DEVFLOW_SUITE_CMD_svc="echo mine/d' "$DEVFLOW_CONFIG_DIR/profiles/q/profile.env"
 psa run >/dev/null

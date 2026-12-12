@@ -119,7 +119,8 @@ tests/test-ship-gate.sh
 <details>
 <summary><b>装了什么，怎么撤销</b></summary>
 
-- `install/setup.sh` 只往当前工作区写 hook 和权限：`.claude/settings.local.json`、`.omp/config.yml`、`.agents/hooks.json`；工作区原有的 `CLAUDE.local.md` 会移走。原文件都先备份到 `$GIT_DIR/dev-flow/backup/`。发现别的流程的文件时会停下，确认要替换才加 `--force`。重跑是安全的，已有的项目配置不会被覆盖。
+- `install/setup.sh` 只往当前工作区写 hook 和权限，每个工具一个文件：`.claude/settings.local.json`、`.omp/config.yml`、`.agents/hooks.json`。在 Claude Code 或 omp 里运行时只装当前工具，以后换工具运行会补装；在 `agy` 或终端里认不出工具：第一次运行三个都装，可以用 `--tools claude` 这样的参数指定；已经装过别的工具时只刷新，要补装 agy 就加 `--tools agy`。工作区原有的 `CLAUDE.local.md` 会移走。原文件都先备份到 `$GIT_DIR/dev-flow/backup/`。发现别的流程的文件时会停下，确认要替换才加 `--force`。重跑是安全的，已有的项目配置不会被覆盖。
+- 这些文件只登记在 git 的本地忽略清单（`.git/info/exclude`）里，格式化工具不看它。项目用 Prettier 检查全仓又设了 `singleQuote` 时，`.omp/config.yml` 会报格式错误，把它加进 `.prettierignore`。
 - `install/uninstall.sh` 恢复原文件，`install/link-skill.sh --remove` 撤销 skill。
 - `install/doctor.sh` 检查门禁是否真的挂上了。
 - 不运行 `/dev-flow` 时，Agent 照常对话和改代码，但这个工作区的推送门禁一直在。
