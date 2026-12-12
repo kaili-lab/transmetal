@@ -31,6 +31,8 @@ mkdir -p "$S" "$(git -C "$O" rev-parse --absolute-git-dir)/dev-flow" "$DEVFLOW_C
 echo p > "$S/enabled"; echo p > "$(git -C "$O" rev-parse --absolute-git-dir)/dev-flow/enabled"
 echo "DEVFLOW_ARTIFACT_ROOT=$CARDS" > "$DEVFLOW_CONFIG_DIR/profiles/p/profile.env"
 touch "$CARD/requirement.md"; echo "$CARD" > "$S/active-card"; echo fp > "$S/review-ack"
+# Task start, set by hand: files below are newer unless a case back-dates them.
+touch -t 202001010000 "$S/active-card-since"
 
 seed() {
   mkdir -p "$S/tmp/sub" "$W/.playwright-mcp/nested" "$TR/$KA/key/role.x" "$TR/$KB/key"
@@ -55,6 +57,29 @@ check "再跑一次也成功" "$(run "$W" --worktree "$W")" 0
 mkdir -p "$W/.playwright-mcp/nested"; echo second > "$W/.playwright-mcp/nested/before-01.png"
 check "同名截图也能清理" "$(run "$W" --worktree "$W")" 0
 check "  不覆盖已有截图" "$(cat "$CARD/assets/playwright/before-01.png")/$(cat "$CARD/assets/playwright/before-01-1.png")" shot/second
+
+# .playwright-mcp/ is shared with any other session's browser in this worktree: files older than
+# the task are not this task's (2026-12-12: four files of unknown origin were deleted).
+mkdir -p "$W/.playwright-mcp/old"
+echo theirs > "$W/.playwright-mcp/old/theirs.png"; echo theirs > "$W/.playwright-mcp/theirs.yml"
+touch -t 201901010000 "$W/.playwright-mcp/old/theirs.png" "$W/.playwright-mcp/theirs.yml"
+echo mine > "$W/.playwright-mcp/old/mine.png"; echo mine > "$W/.playwright-mcp/mine.yml"
+check "混有任务开始前的文件：--dry-run 分开列" "$(run "$W" --worktree "$W" --dry-run)" 0
+check "  列出要删的文件名" "$(grep -c -e 'old/mine.png' -e '/mine.yml' "$T/out")" 2
+check "混有任务开始前的文件：清理成功" "$(run "$W" --worktree "$W")" 0
+check "  任务开始前的文件不删" "$(exists "$W/.playwright-mcp/old/theirs.png")$(exists "$W/.playwright-mcp/theirs.yml")" 11
+check "  别人的截图不移进本卡" "$(exists "$CARD/assets/playwright/theirs.png")" 0
+check "  本任务的文件照清、截图照移" "$(exists "$W/.playwright-mcp/old/mine.png")$(exists "$W/.playwright-mcp/mine.yml")$(exists "$CARD/assets/playwright/mine.png")" 001
+check "  删掉的文件名完整留底，不含保留的" "$(grep -c '/mine\.' "$S/cleanup-files.log")$(grep -c theirs "$S/cleanup-files.log")" 20
+echo again > "$W/.playwright-mcp/again.yml"
+check "  再清一次，上次的名单还在" "$(run "$W" --worktree "$W")$(grep -c -e '/mine\.' -e '/again\.' "$S/cleanup-files.log")" 03
+check "  报告留下了哪些文件" "$(grep -c -e 'old/theirs.png' -e '/theirs.yml' "$T/out")" 2
+rm -r "$W/.playwright-mcp/old"; rm "$W/.playwright-mcp/theirs.yml"
+mv "$S/active-card-since" "$T/since"; touch -t 202001010000 "$S/active-card"; echo m > "$W/.playwright-mcp/m.yml"
+check "没有开始时间时按活动卡的设置时间" "$(run "$W" --worktree "$W")$(exists "$W/.playwright-mcp/m.yml")" 00
+rm "$S/active-card"; echo m > "$W/.playwright-mcp/m.yml"
+check "两个都没有：不删 .playwright-mcp 的文件，仍成功" "$(run "$W" --worktree "$W")$(exists "$W/.playwright-mcp/m.yml")" 01
+rm "$W/.playwright-mcp/m.yml"; mv "$T/since" "$S/active-card-since"
 
 echo "$FLOW/core/templates/light" > "$S/active-card"
 echo light > "$W/.playwright-mcp/light.png"

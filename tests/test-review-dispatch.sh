@@ -565,6 +565,7 @@ $COUNTER
 D=\"\$(dirname \"\$0\")\"
 echo \"\$*\" > \"\$D/claude-argv\"; pwd -P > \"\$D/claude-cwd\"; head -1 > \"\$D/claude-stdin\"
 case \"\$*\" in *quota-model*) echo 'Claude AI usage limit reached' >&2; exit 1 ;; esac
+case \"\$*\" in *window-model*) echo \"You've hit your 5-hour limit · resets 8:50pm (Asia/Singapore)\"; exit 1 ;; esac
 echo CLAUDE-REVIEW-OK
 "
 run_claude() { # $1=task-key $2=--prefer
@@ -587,6 +588,11 @@ check "  在被审工作区里运行" "$(cd "$WT" && pwd -P)" "$(cat "$TMP/claud
 check "  提示从标准输入进" "PROMPT-FIRST-LINE" "$(cat "$TMP/claude-stdin")"
 OUT="$(run_claude tdisp-claude-quota 'claude:quota-model')"; RCX=$?
 check "Claude 额度文案（usage limit）记 quota、链耗尽 rc=2" "2 2" "$RCX $(outcomes quota)"
+check "  原文没有恢复时间时不编一行" 0 "$(printf '%s' "$OUT" | grep -c '额度恢复时间')"
+OUT="$(run_claude tdisp-claude-window 'claude:window-model')"; RCX=$?
+check "Claude 5 小时额度用完（2026-12-12 台账原文）记 quota，不记 other" "2 2 0" "$RCX $(outcomes quota) $(outcomes other)"
+check "  不再说非额度失败" 0 "$(printf '%s' "$OUT" | grep -c '非额度失败')"
+check "  链耗尽时写出恢复时间（原文在 stdout）" 1 "$(printf '%s' "$OUT" | grep -c '额度恢复时间.*claude:window-model.*resets 8:50pm (Asia/Singapore)')"
 OUT="$(run_claude tdisp-claude-bad 'claude:')"; RCX=$?
 check "claude: 没写型号 → rc=64、不调用" "64 0" "$RCX $(calls)"
 OUT="$(run_claude tdisp-claude-slash 'claude:a/b')"; RCX=$?

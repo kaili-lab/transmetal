@@ -121,6 +121,43 @@ OUT5="$(cd "$T" && printf '{"cwd":"%s"}' "$T" | bash "$FLOW/scripts/hooks/active
 t "未启用目录不注入" '[ -z "$OUT5" ]'
 # Owner (2026-12-02): the session that set the card, read from the tool's shell env; only it gets the checklist.
 OWN="$GD/dev-flow/active-card-owner"
+# A second session opened in the same worktree was told to take the card over while the first was still working (2026-12-12).
+fsid() { (cd "$T/wt" && env "$@" bash "$FLOW/scripts/flow-start.sh"); }
+(cd "$T/wt" && CLAUDE_CODE_SESSION_ID=first bash "$FLOW/scripts/active-card.sh" set "$T/cards/requirements/2026/DF-2026-0001-x" >/dev/null)
+OUT9="$(fsid CLAUDE_CODE_SESSION_ID=second)"
+t "别的会话设的活动卡：开工回执要求先问用户" 'printf "%s" "$OUT9" | grep -q "活动卡属于另一个会话" && printf "%s" "$OUT9" | grep -q "先问用户"'
+t "  不再说可能是上个任务留下的" '! printf "%s" "$OUT9" | grep -q "可能是上个任务留下的"'
+t "  接手和清除的命令都写明要用户确认之后才跑" 'printf "%s" "$OUT9" | grep -q "用户确认由本会话接手.*active-card.sh set" && printf "%s" "$OUT9" | grep -q "用户确认那个任务已经结束.*active-card.sh clear"'
+t "  flow-start 不改活动卡和它的归属" '[ "$(cat "$OWN")" = first ] && [ -s "$GD/dev-flow/active-card" ]'
+t "  自己设的卡照旧提示" 'fsid CLAUDE_CODE_SESSION_ID=first | grep -q "可能是上个任务留下的"'
+t "  取不到会话号时照旧提示" 'fsid | grep -q "可能是上个任务留下的"'
+t "  omp 在 Claude 里启动时按 omp 的会话号比" 'fsid PI_SESSION_ID=other CLAUDE_CODE_SESSION_ID=first | grep -q "活动卡属于另一个会话"'
+# Delivered (pr-with-cleanup.sh leaves the mark): the next task in this worktree is not asked to wait (2026-12-12 review).
+DLV="$GD/dev-flow/active-card-delivered"
+head -n 1 "$GD/dev-flow/active-card" > "$DLV"
+OUTD="$(fsid CLAUDE_CODE_SESSION_ID=second)"
+t "  别的会话的卡已经建过 PR：不要求先问用户" '! printf "%s" "$OUTD" | grep -q "活动卡属于另一个会话" && printf "%s" "$OUTD" | grep -q "已建过 PR，可能是上个任务留下的"'
+echo /some/other/card > "$DLV"
+t "  标记是另一张卡的：照样要求先问" 'fsid CLAUDE_CODE_SESSION_ID=second | grep -q "活动卡属于另一个会话"'
+(cd "$T/wt" && CLAUDE_CODE_SESSION_ID=first bash "$FLOW/scripts/active-card.sh" set "$T/cards/requirements/2026/DF-2026-0001-x" >/dev/null)
+t "  重新 set（PR 后返工）：标记清掉，又要求先问" '[ ! -e "$DLV" ] && fsid CLAUDE_CODE_SESSION_ID=second | grep -q "活动卡属于另一个会话"'
+# active-card-since: when this card's task started. task-cleanup.sh keeps anything older.
+SINCE="$GD/dev-flow/active-card-since"; CARDX="$T/cards/requirements/2026/DF-2026-0001-x"
+year() { date -r "$SINCE" +%Y 2>/dev/null; }
+ac() { (cd "$T/wt" && bash "$FLOW/scripts/active-card.sh" "$@" >/dev/null); }
+ac clear; t "clear 一并删掉任务开始时间" '[ ! -e "$SINCE" ]'
+ac set "$CARDX"; t "set 记下任务开始时间" '[ -e "$SINCE" ]'
+touch -t 202001010000 "$SINCE" 2>/dev/null; ac set "$CARDX"; t "  换会话重新 set 同一张卡，开始时间不变" '[ "$(year)" = 2020 ]'
+INT="$GD/dev-flow/intake-started"
+t "intake 打点留下开始时间，别的阶段不留" '(cd "$T/wt" && bash "$FLOW/scripts/stage-mark.sh" build >/dev/null); [ ! -e "$INT" ] && (cd "$T/wt" && bash "$FLOW/scripts/stage-mark.sh" intake >/dev/null) && [ -e "$INT" ]'
+touch -t 202001010000 "$GD/dev-flow/session-started"; touch -t 202101010000 "$INT"; ac clear; ac set "$CARDX"
+t "  定卡时用 intake 打点的时间（复现截图早于定卡），用完就没有了" '[ "$(year)" = 2021 ] && [ ! -e "$INT" ]'
+touch -t 201901010000 "$INT"; ac clear; ac set "$CARDX"
+t "  打点早于本会话开始：是上个任务的，不用" '[ "$(year)" != 2019 ] && [ -e "$SINCE" ]'
+rm -f "$INT"; touch -t 202001010000 "$SINCE" 2>/dev/null
+ac light; t "  换成 Light 任务时重新记" '[ -e "$SINCE" ] && [ "$(year)" != 2020 ]'
+touch -t 202001010000 "$SINCE" 2>/dev/null; ac light; t "  连着两个 Light 任务也重新记" '[ -e "$SINCE" ] && [ "$(year)" != 2020 ]'
+touch -t 202001010000 "$SINCE" 2>/dev/null; ac set "$CARDX"; t "  换成另一张卡时重新记" '[ -e "$SINCE" ] && [ "$(year)" != 2020 ]'
 ownset() { (cd "$T/wt" && env "$@" bash "$FLOW/scripts/active-card.sh" "${CMD:-set}" "$T/cards/requirements/2026/DF-2026-0001-x" >/dev/null); }
 injs() { (cd "$T/wt" && printf '{"cwd":"%s","session_id":"%s"}' "$T/wt" "$1" | bash "$FLOW/scripts/hooks/active-card-context.sh"); }
 ownset CLAUDE_CODE_SESSION_ID=A; touch -t 202001020000 "$GD/dev-flow/active-card"; ss '"source":"startup","session_id":"B"'

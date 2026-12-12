@@ -11,7 +11,7 @@ set -u
 # loosest real environment (old flow, 2026-09-23).
 export LANG=zh_CN.UTF-8 LC_ALL=zh_CN.UTF-8
 DIR="$(cd "$(dirname "$0")" && pwd)"
-REQUIRED=(test-ship-gate.sh test-review-dispatch.sh test-req-index.sh test-install.sh test-setup.sh test-pr-wrapper.sh test-task-cleanup.sh test-metrics.sh test-session-cost.sh test-omp-adapter.sh test-agy-adapter.sh test-refs.sh test-gh-get.sh test-pr-aftermath.sh test-eval-run.sh test-visible-ack.sh test-suite-ack.sh test-ship-preflight.sh test-ui-diff-surface.sh test-export-public.sh)
+REQUIRED=(test-ship-gate.sh test-review-dispatch.sh test-req-index.sh test-install.sh test-setup.sh test-pr-wrapper.sh test-task-cleanup.sh test-metrics.sh test-session-cost.sh test-omp-adapter.sh test-agy-adapter.sh test-refs.sh test-gh-get.sh test-pr-aftermath.sh test-eval-run.sh test-visible-ack.sh test-suite-ack.sh test-ship-preflight.sh test-ui-diff-surface.sh test-export-public.sh test-temp-worktree.sh)
 STATUS=0
 for name in "${REQUIRED[@]}"; do
   t="$DIR/$name"

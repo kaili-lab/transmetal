@@ -73,8 +73,23 @@ CARD="$(head -n 1 "$STATE/active-card" 2>/dev/null || true)"
 if [ -n "$CARD" ]; then
   SET_AT="$(date -r "$STATE/active-card" '+%F %H:%M' 2>/dev/null || echo '?')"
   if [ "$CARD" = "$DEVFLOW_HOME/core/templates/light" ]; then RESUME="active-card.sh light"; else RESUME="active-card.sh set $CARD"; fi
-  echo "- 活动卡（${SET_AT} 设，可能是上个任务留下的）：$CARD"
-  echo "  接着做这个任务 → 先跑 $DEVFLOW_HOME/scripts/${RESUME}，再读它的 checklist.md；本次是新任务 → 先跑 $DEVFLOW_HOME/scripts/active-card.sh clear，定档后再 set / light。"
+  # Same id source as active-card.sh. A different owner may still be working: a second session
+  # opened by mistake was told to take the card over mid-task (2026-12-12). Whether the owner is
+  # alive cannot be told from here, and handing a card to a new session is a normal step
+  # (workflow.md「接力停点」), so this asks instead of refusing. Once its PR is up there is
+  # nothing to wait for.
+  OWNER="$(head -n 1 "$STATE/active-card-owner" 2>/dev/null || true)"
+  SID="${PI_SESSION_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
+  PR_UP=""
+  [ "$(head -n 1 "$STATE/active-card-delivered" 2>/dev/null || true)" != "$CARD" ] || PR_UP="已建过 PR，"
+  if [ -z "$PR_UP" ] && [ -n "$OWNER" ] && [ -n "$SID" ] && [ "$OWNER" != "$SID" ]; then
+    echo "- **活动卡属于另一个会话**（${SET_AT} 设，会话 ${OWNER}）：$CARD"
+    echo "  那个会话可能还在做这个任务。先问用户它是否还在进行；用户回答前，不改代码，不切分支，不运行 active-card.sh 的 set / light / clear（两个会话会同时改这个工作区，clear 还会停掉对方的清单）。用户开工时已经明确说由本会话接手的，不用再问。"
+    echo "  用户确认由本会话接手 → 先跑 $DEVFLOW_HOME/scripts/${RESUME}，再读它的 checklist.md；用户确认那个任务已经结束、本次是新任务 → 先跑 $DEVFLOW_HOME/scripts/active-card.sh clear，定档后再 set / light。"
+  else
+    echo "- 活动卡（${SET_AT} 设，${PR_UP}可能是上个任务留下的）：$CARD"
+    echo "  接着做这个任务 → 先跑 $DEVFLOW_HOME/scripts/${RESUME}，再读它的 checklist.md；本次是新任务 → 先跑 $DEVFLOW_HOME/scripts/active-card.sh clear，定档后再 set / light。"
+  fi
 fi
 if [ -n "$PROBLEMS" ]; then
   echo "- 自检发现：$PROBLEMS"

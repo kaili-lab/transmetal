@@ -37,8 +37,10 @@ sed -i '' '/DEVFLOW_EXPECTED_REPO/d' "$DEVFLOW_CONFIG_DIR/profiles/p/profile.env
 check "指纹匹配但审过的内容没提交被拒" "$(run "$T/a" --worktree "$T/a" create --title t)" 2
 g -C "$T/a" add f.txt && g -C "$T/a" commit -q -m task
 mkdir -p "$T/a/.git/info"; echo .playwright-mcp >> "$T/a/.git/info/exclude"
+touch -t 202001010000 "$T/a/.git/dev-flow/active-card-since"   # 任务开始时间；没有它就不删浏览器文件
 mkdir -p "$T/a/.playwright-mcp"; touch "$T/a/.playwright-mcp/snap.yml"
 check "指纹匹配时放行" "$(run "$T/a" --worktree "$T/a" create --title t)" 0
+check "  没有活动卡时不留已交付标记" "$([ -e "$T/a/.git/dev-flow/active-card-delivered" ] && echo 1 || echo 0)" 0
 check "  PR 后清掉了本任务的临时文件" "$([ ! -e "$T/a/.playwright-mcp/snap.yml" ] && echo 1 || echo 0)" 1
 check "  gh 收到 --repo owner/repo" "$(grep -c 'gh pr create --repo owner/repo' "$T/gh.log")" 1
 check "  跑了项目清理，参数是工作区根目录" "$(grep -c "cleanup $(git -C "$T/a" rev-parse --show-toplevel)" "$T/cleanup.log")" 1
@@ -117,6 +119,8 @@ sed -i '' 's/Result: skip（工具不可用）/Result: pass/' "$T/card/requireme
 check "验收项都不是 skip 时放行" "$(run "$T/a" --worktree "$T/a" create --title t)" 0
 echo "$FLOW/core/templates/light" > "$GD/dev-flow/active-card"
 check "Light（活动卡指向固定清单，没有 requirement.md）不查" "$(run "$T/a" --worktree "$T/a" create --title t)" 0
+check "  PR 成功后给这张活动卡留已交付标记" "$(cat "$GD/dev-flow/active-card-delivered" 2>/dev/null)" "$FLOW/core/templates/light"
+rm -f "$GD/dev-flow/active-card-delivered"
 rm -f "$GD/dev-flow/active-card"
 # 有活动卡时，度量里必须已有该卡的任务行（第 1 期复盘）
 PENV="$DEVFLOW_CONFIG_DIR/profiles/p/profile.env"

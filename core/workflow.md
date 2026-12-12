@@ -90,7 +90,7 @@ AI 辅助开发的规则主干，适用于任何已安装 dev-flow 的项目工�
    - **负向断言要有完整检索证据**（理由 §2.4）。「代码里没有 X」「X 只有一处调用」「X 做不到」，没有检索命令和**未截断**的输出，不得进卡、`[PLAN]` 或结论。**零命中先过阳性对照**（理由 §2.9）：同一 pattern 换一个已知存在的目标能命中，才准把零命中写成「没有」；写自己的结论和否决别人的结论同样适用。卡和方案卡定稿前用 `<flow>/scripts/checks/symbol-anchors.py <file> --repo <worktree>` 核全部符号锚点（自带阳性对照）。
    - **四类「写之前必须实测」的断言**（理由 §2.5），同样适用于卡、`[PLAN]`、方案卡和代码注释：负向断言（上条）；**第三方库行为**——先跑一行看结果再写；**「响应含 / 不含 X」**——一路跟到**组装响应的那个函数**，停在查询条件上不许写「已核实」；**问用户「要不要防 X」之前先证 X 可达**——在当前 UI 或调用路径里真造出 X，造不出就不问。
    - **先对齐代码树再读**（理由 §2.6）。读现有代码确认「现状行为」之前，`git fetch` 上游基准分支（项目配置的 `DEVFLOW_BASE_REF`，默认 `origin/HEAD`），再 `git log --oneline HEAD..<base> -- <目标路径>`；非空说明读的是旧代码——改用 `git show <base>:<path>` 读，或先对齐。每条写进卡的「现状行为」都带读取时的基准 SHA；fetch 失败或基准解析不了时，标「未对基准核实」。**不要用日期直觉代替这条命令。**
-   - **先复现再定形**（理由 §2.7）——仅限截图类或用户报告的 UI bug。在报告来源的环境里走一遍报告的路径，拿到 `before` 证据，**然后**才写卡、派卡审或问用户。复现不了，或看到的行为和报告不同，停下来说明，不进 intake。
+   - **先复现再定形**（理由 §2.7）——仅限截图类或用户报告的 UI bug。复现之前先打 `intake` 点（PR 后清理按它判断哪些浏览器截图属于本任务）。在报告来源的环境里走一遍报告的路径，拿到 `before` 证据，**然后**才写卡、派卡审或问用户。复现不了，或看到的行为和报告不同，停下来说明，不进 intake。
 
 3. **Branch.** 改代码的任务在从最新上游基准切出的任务分支上做（流程，含 lockfile 漂移检查：`core/ship.md`）。**归属自检先于一切改动**（理由 §3.1）：动代码前跑 `git log --oneline <base>..HEAD`——非空且那些提交不属于本任务，说明落在别人任务的分支上，先从基准开新分支。长期工作区会带着无关的未提交改动——不碍事就别碰，永远不要提交它们。**卡片类任务（Standard / High-risk）的硬闸**（理由 §3.2）：卡还是 `status: 待确认`，或「Open Questions」还有未决项时，拒绝建分支、拒绝开始 `[PLAN]`，停下问用户。**一个任务一个分支**：审查指纹、活动卡都按分支存，插队的 hotfix 开自己的分支，不和进行中的任务共用。**分支就位、动代码前**（不分档位）运行 `<flow>/scripts/visible-ack.sh --worktree <目标> start` 记开工提交：之后命中 `core/verification.md`「两种比较」时，改前取证要靠它才登记得上；项目没声明 UI 路径时它也无害。
 
@@ -128,7 +128,7 @@ AI 辅助开发的规则主干，适用于任何已安装 dev-flow 的项目工�
 - 允许的临时位置（只放没有长期价值的东西）：工具会话自带的 scratchpad；`$GIT_DIR/dev-flow/tmp/`（工具没有 scratchpad 时手写的临时文件，以及审查派发的过程输出）；审查派发自己落的 `<state>/transport/`（脚本自己写、结束时自己删）；项目配置声明的造数目录和运行时文件。
 - 每个有意建的临时文件，建之前先想好清理点；用完就删，保留就报告路径和原因。handoff、暂停或 PR 前检查临时位置。最好的清理是**不建文件**——消费方能吃 stdin 就别落盘。
 - **任务结束的清理由 `<flow>/scripts/task-cleanup.sh --worktree <工作区>` 做，不要手工逐个删**（理由 §W.2）。`pr-with-cleanup.sh` 写 PR 后自动运行；没有 PR 的任务，只在用户明确要求清理时手动运行，先用 `--dry-run` 给用户看范围。
-  - 清理范围固定三处，脚本不接受路径参数：`$GIT_DIR/dev-flow/tmp/`、工作区的 `.playwright-mcp/`（有活动卡时截图先移到卡目录 `assets/playwright/`）、`<state>/transport/` 下本工作区的目录。
+  - 清理范围固定三处，脚本不接受路径参数：`$GIT_DIR/dev-flow/tmp/`、工作区的 `.playwright-mcp/` 里本任务开始之后改过的文件（有活动卡时截图先移到卡目录 `assets/playwright/`；更早的分不出是谁的，脚本留下并列出，删不删由用户定）、`<state>/transport/` 下本工作区的目录。
   - 不属于任务临时文件，任何清理都不碰：卡目录、度量、`$GIT_DIR/dev-flow/` 下的其它状态（审查指纹、活动卡、阶段打点、回执）、`<state>/` 下的审计和派发台账、项目配置声明的运行时文件和钩子状态。
   - 脚本报告的 `/tmp`、`$TMPDIR` 残留是写错位置的文件。这些目录是共用的，脚本不删；把报告原样告诉用户，由用户决定。
 
@@ -165,4 +165,4 @@ AI 辅助开发的规则主干，适用于任何已安装 dev-flow 的项目工�
 | 改 flow 本身：分诊问题、下沉成检查、建和跑回放用例 | `core/evals.md` |
 | 项目领域知识、UI 检查、运行时资源、项目审查、领域陷阱 | `<project>/profile.md` 的路由表 |
 
-脚本（确定性的一条命令动作，优先于手敲序列）：`active-card.sh`（活动卡指针）· `stage-mark.sh`（阶段打点）· `req-index.py`（卡片索引，`--next-id --claim <slug>` 原子占号建卡目录）· `metrics-append.py`（度量唯一写入口）· `session-cost.py`（会话的 token 与花费，记账用）· `review-diff.sh`（生成给审查者的 diff，含新文件）· `review-dispatch.sh`（审查派发）· `review-ack.sh`（按分支记录和核对审查指纹）· `ship.sh`（block / unblock / status）· `pr-with-cleanup.sh --worktree <target>`（PR + 归属检查 + 项目清理）· `task-cleanup.sh --worktree <target>`（清本任务的临时文件） · `pr-aftermath.py`（合并后返工候选，复盘用）· `eval-run.sh`（跑回放用例）· `checks/symbol-anchors.py`（卡与方案卡的符号锚，自带阳性对照）· `visible-ack.sh`（可见变化对账：start / before / record，`core/verification.md`「两种比较」）· `suite-ack.sh`（全量回归：run 由脚本执行并读退出码，skip 需用户原话，`core/verification.md`「全量回归」）· `ui-inventory.js` + `ui-inventory-diff.py`（改前改后的页面业务项清单与比对）· `gh-get.sh`（只读 GitHub REST，强制 GET）· `hooks/`（各接入层挂载的门禁与注入）。改了任何脚本，跑 `<flow>/tests/run.sh`，再按 `core/design-principles.md` 派一轮审查。
+脚本（确定性的一条命令动作，优先于手敲序列）：`active-card.sh`（活动卡指针）· `temp-worktree.sh`（在别的提交上临时跑或取证用的工作区，`add` / `remove`）· `stage-mark.sh`（阶段打点）· `req-index.py`（卡片索引，`--next-id --claim <slug>` 原子占号建卡目录）· `metrics-append.py`（度量唯一写入口）· `session-cost.py`（会话的 token 与花费，记账用）· `review-diff.sh`（生成给审查者的 diff，含新文件）· `review-dispatch.sh`（审查派发）· `review-ack.sh`（按分支记录和核对审查指纹）· `ship.sh`（block / unblock / status）· `pr-with-cleanup.sh --worktree <target>`（PR + 归属检查 + 项目清理）· `task-cleanup.sh --worktree <target>`（清本任务的临时文件） · `pr-aftermath.py`（合并后返工候选，复盘用）· `eval-run.sh`（跑回放用例）· `checks/symbol-anchors.py`（卡与方案卡的符号锚，自带阳性对照）· `visible-ack.sh`（可见变化对账：start / before / record，`core/verification.md`「两种比较」）· `suite-ack.sh`（全量回归：run 由脚本执行并读退出码，skip 需用户原话，`core/verification.md`「全量回归」）· `ui-inventory.js` + `ui-inventory-diff.py`（改前改后的页面业务项清单与比对）· `gh-get.sh`（只读 GitHub REST，强制 GET）· `hooks/`（各接入层挂载的门禁与注入）。改了任何脚本，跑 `<flow>/tests/run.sh`，再按 `core/design-principles.md` 派一轮审查。

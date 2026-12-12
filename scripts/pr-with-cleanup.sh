@@ -493,6 +493,8 @@ run_gh() {
   fi
 }
 if run_gh "$@"; then
+  # For flow-start.sh: this card is delivered, a later session need not ask before moving on.
+  if [ -s "$STATE/active-card" ]; then head -n 1 "$STATE/active-card" > "$STATE/active-card-delivered" 2>/dev/null || true; fi
   cleanup_after_pr
 else
   status=$?

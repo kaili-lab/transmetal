@@ -197,7 +197,7 @@ fallback_origin() { # $1=候选；它是替补时打印原候选
 echo "[review-dispatch] 审查模型（按顺序互为后备）: ${CHAIN}"
 [ -z "$FALLBACK_OF" ] || echo "[review-dispatch] 其中 $(printf '%s' "$FALLBACK_OF" | cut -f1 | paste -sd, -) 是本机替补表追加的同厂商低一档替补"
 
-QUOTA_RE='429|403|402|Too Many Requests|限额|quota|rate.?limit|Concurrency limit|usage limit|limit reached'   # usage limit / limit reached：Claude CLI 与 Cursor 的额度文案（2026-12-05）； 2026-09-18：OpenAI「Concurrency limit exceeded」是 429 同类，此前落进 other 让复盘失败分类失真（第 7 期 13 次 other 里 4 次是它）
+QUOTA_RE='429|403|402|Too Many Requests|限额|quota|rate.?limit|Concurrency limit|usage limit|limit reached|hit your .{0,20}limit'   # hit your … limit：Claude CLI 的 5 小时额度，台账原文「You've hit your 5-hour limit · resets 8:50pm (Asia/Singapore)」，此前落进 other（2026-12-12）； usage limit / limit reached：Claude CLI 与 Cursor 的额度文案（2026-12-05）； 2026-09-18：OpenAI「Concurrency limit exceeded」是 429 同类，此前落进 other 让复盘失败分类失真（第 7 期 13 次 other 里 4 次是它）
 # **该正则对某中转渠道的样本已确认（2026-10-14）**：台账里一行的
 # 原文是「Concurrency limit exceeded for user, please retry later
 # (gateway_concurrency_limit)」，命中既有的 `Concurrency limit` 分支、记为 quota。注意这只
@@ -214,6 +214,7 @@ QUOTA_RE='429|403|402|Too Many Requests|限额|quota|rate.?limit|Concurrency lim
 # 测量器：它会让台账第一次产出 `transient → success|other` 的真实样本。
 # 最坏情形下多出的这一次尝试仍受 OMP_TIMEOUT（默认 1200s）看门狗约束，不是 4 秒封顶。
 TRANSIENT_RE='Invalid API key|INVALID_API_KEY'
+QUOTA_RESETS=""   # 最后一次额度错误里写明的恢复时间
 # 余额耗尽：只认明确的文案，不认正文里任意「402」子串。样本（台账 2026-11-03，某中转渠道）：
 # 「402 [code=insufficient_balance] Coding Plan quota is exhausted and wallet balance is insufficient」。
 # 其它通道的 402 文案没有样本，命中不了就按普通额度错误处理（同模型再试一次）。不收
@@ -593,7 +594,9 @@ for cand in "${CANDIDATES[@]}"; do
         break
       fi
       echo "[review-dispatch] $transport:$model 第 $attempt 次撞额度（rc=${rc}）" >&2
-      tail -3 "$err_file" >&2; rm -f "$out_file" "$err_file" "$tmo_file"
+      resets="$(grep -ohiE 'resets .{1,60}' "$err_file" "$out_file" 2>/dev/null | head -n 1)"
+      [ -z "$resets" ] || QUOTA_RESETS="$transport:$model $resets"
+      tail -3 "$err_file" >&2; tail -3 "$out_file" >&2; rm -f "$out_file" "$err_file" "$tmo_file"
       continue   # 同通道最多两次（2026-08-21「两次 429 即降级」规则的机器化）
     fi
     # 静默失败（stdout 与 stderr 双空）：先记病历，再探活决定重试还是换道
@@ -642,5 +645,6 @@ transport="chain"; model="$CHAIN"; attempt=0; rc=""; dur_ms=0; excerpt="all cand
 ledger_outcome exhausted
 cleanup_transport
 echo "[review-dispatch] 候选链已全部耗尽: $CHAIN" >&2
+[ -z "$QUOTA_RESETS" ] || echo "[review-dispatch] 额度恢复时间（通道原文）：${QUOTA_RESETS}；报告未完成时一并告诉用户" >&2
 echo "[review-dispatch] 审查未完成；按 core/review.md 的 Failure rule 报告，不自动回退原生 agent 或自审。只有用户明确指定时才覆盖模型。" >&2
 exit 2

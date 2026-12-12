@@ -20,4 +20,7 @@ esac
 LINE="[stage-mark] $s $(date -u +%FT%TZ) branch=$(devflow_branch_key "$PWD") caller=$(devflow_caller)"
 echo "$LINE"
 STATE="$(devflow_state "$PWD")" && mkdir -p "$STATE" 2>/dev/null && printf '%s\n' "$LINE" >> "$STATE/stage-marks.log" 2>/dev/null
+# When the task really started: "before" screenshots are taken before its card is set.
+# active-card.sh takes this over as the start time task-cleanup.sh uses.
+[ "$s" != intake ] || [ ! -d "${STATE:-}" ] || { rm -f "$STATE/intake-started"; : > "$STATE/intake-started"; } 2>/dev/null
 exit 0

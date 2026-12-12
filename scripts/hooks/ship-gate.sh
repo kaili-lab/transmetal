@@ -10,7 +10,7 @@
 # translate the deny (core/adapter-contract.md §3).
 #
 # Scope (deliberately narrow; core/design-principles.md):
-#   - git worktree add                                  -> ALWAYS deny
+#   - git worktree add                                  -> ALWAYS deny (scripts/temp-worktree.sh is the way to a temporary one)
 #   - git push / gh pr create|edit / gh api PR writes   -> review-ack fingerprint
 #                                                          must match, no ship block
 #   - gh pr merge / merge API                           -> allow (client approval gate handles user confirmation)
@@ -88,7 +88,7 @@ devflow_enabled "$SESSION_DIR" || devflow_enabled "$RUN_DIR" || allow
 # omp prompt, Codex/agy approval) handle user confirmation instead.
 GIT_WORKTREE_ADD_RE='(^|[;&|[:space:]])([^[:space:]]*/)?git([[:space:]]+-C[[:space:]]+[^[:space:]]+)*[[:space:]]+worktree[[:space:]]+add([[:space:]]|$)'
 if printf '%s' "$CMD" | grep -qE "$GIT_WORKTREE_ADD_RE"; then
-  deny worktree-add "dev-flow ship-gate：禁止在会话内执行 git worktree add 擅自新建 worktree；请直接在当前 worktree 基于 origin/master 切新分支，若有未提交改动请先询问用户。"
+  deny worktree-add "dev-flow ship-gate：禁止在会话内执行 git worktree add 擅自新建 worktree。做任务：在当前 worktree 基于上游基准切新分支，若有未提交改动请先询问用户。只是临时看或跑另一个提交（在基准上复现、补拍改前证据）：用 $DEVFLOW_HOME/scripts/temp-worktree.sh add [<提交>]，用完 remove。"
 fi
 
 # --- Layer 2: push / PR write reach the fingerprint gate. -------------------

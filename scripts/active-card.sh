@@ -35,6 +35,17 @@
 # started from an omp shell, would record the omp id and leave that Claude session
 # without the checklist; neither tool is used that way.) No id -> no owner file, and
 # the hook falls back to the worktree-wide session-start mark.
+#
+# set / light also keep $GIT_DIR/dev-flow/active-card-since; its mtime is when this task
+# started, and task-cleanup.sh leaves browser files older than it alone (2026-12-12).
+# That is the last `stage-mark.sh intake` of this session ("before" screenshots come
+# between it and the card), else now. Setting the same card again (a new session taking
+# over) keeps it. Light has no card to tell two tasks apart, so it always restarts: too
+# late only means fewer deletions.
+#
+# active-card-delivered: pr-with-cleanup.sh writes the card here after a PR write, so that
+# flow-start.sh does not ask the next task to wait for a finished one. set / light / clear
+# drop it: the card is being worked on again, or is gone.
 set -u
 # shellcheck source=lib/devflow.sh
 . "$(cd "$(dirname "$0")" && pwd -P)/lib/devflow.sh"
@@ -43,6 +54,9 @@ STATE="$(devflow_state "$PWD")" || { echo "active-card.sh: 不在 git worktree �
 mkdir -p "$STATE" || exit 2
 PTR="$STATE/active-card"
 OWNER="$STATE/active-card-owner"
+SINCE="$STATE/active-card-since"
+INTAKE="$STATE/intake-started"
+DELIVERED="$STATE/active-card-delivered"
 LIGHT_DIR="$DEVFLOW_HOME/core/templates/light"
 RAW="$STATE/light-raw-request.md"
 
@@ -59,6 +73,15 @@ write_owner() {
   rm -f "$tmp" "$OWNER"
 }
 
+# Before the pointer changes. On failure no file is left: cleanup then uses the pointer's own time.
+write_since() {
+  if [ "$1" != "$LIGHT_DIR" ] && [ -e "$SINCE" ] && [ "$(head -n 1 "$PTR" 2>/dev/null)" = "$1" ]; then return 0; fi
+  rm -f "$SINCE"
+  # mv keeps the mtime, and uses the mark up: the next task must not inherit it.
+  if [ -f "$INTAKE" ] && [ "$INTAKE" -nt "$STATE/session-started" ] && mv -f "$INTAKE" "$SINCE"; then return 0; fi
+  : > "$SINCE"
+}
+
 case "${1:-}" in
   set)
     DIR="${2:-}"
@@ -66,14 +89,18 @@ case "${1:-}" in
     DIR="$(cd "$DIR" 2>/dev/null && pwd -P)" || { echo "active-card.sh: 目录不存在: ${2}" >&2; exit 2; }
     [ -f "$DIR/requirement.md" ] || { echo "active-card.sh: $DIR 里没有 requirement.md，不是卡目录" >&2; exit 2; }
     write_owner
+    write_since "$DIR"
     write_ptr "$DIR" || exit 2
+    rm -f "$DELIVERED"
     echo "活动卡 → $DIR"
     [ -f "$DIR/checklist.md" ] || echo "提示: 该卡还没有 checklist.md，从 $DEVFLOW_HOME/core/templates/checklist.md 复制一份" >&2
     ;;
   light)
     [ -f "$LIGHT_DIR/checklist.md" ] || { echo "active-card.sh: 找不到 Light 清单 $LIGHT_DIR/checklist.md" >&2; exit 2; }
     write_owner
+    write_since "$LIGHT_DIR"
     write_ptr "$LIGHT_DIR" || exit 2
+    rm -f "$DELIVERED"
     echo "Light 清单已挂载 → $LIGHT_DIR/checklist.md（固定内容，每轮注入；任务契约留在对话里的 inline [PLAN]）"
     ;;
   show)
@@ -81,7 +108,7 @@ case "${1:-}" in
     cat "$PTR"
     ;;
   clear)
-    rm -f "$PTR" "$OWNER" "$RAW"
+    rm -f "$PTR" "$OWNER" "$SINCE" "$DELIVERED" "$RAW"
     echo "活动卡指针已清除"
     ;;
   raw)

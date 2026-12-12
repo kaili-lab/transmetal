@@ -50,6 +50,8 @@ check "GraphQL 建 PR 拒，且门禁不报 unbound variable" "$(run "$T/a" 'gh 
 check "门禁 stderr 无 unbound variable" 0 "$(runerr "$T/a" 'git push origin task-1' | grep -c 'unbound variable')"
 check "git worktree add 拒" "$(run "$T/a" 'git worktree add ../tmp-wt -b test origin/main')" 2; check "  审计 deny:worktree-add" "$(last)" deny:worktree-add
 check "绝对路径 + -C 的 git worktree add 拒" "$(run "$T/a" '/usr/bin/git -C /tmp worktree add ../tmp-wt -b test')" 2
+check "  拒绝提示给出临时工作区脚本，不写死 origin/master" "1 0" "$(runerr "$T/a" 'git worktree add --detach /tmp/x origin/main' | grep -c 'scripts/temp-worktree.sh add') $(runerr "$T/a" 'git worktree add --detach /tmp/x origin/main' | grep -c 'origin/master')"
+check "temp-worktree.sh 放行" "$(run "$T/a" "$FLOW/scripts/temp-worktree.sh add origin/main")" 0
 check "git worktree list 放行" "$(run "$T/a" 'git worktree list')" 0
 check "git worktree remove 放行" "$(run "$T/a" 'git worktree remove ../tmp-wt')" 0
 check "raw gh pr create 拒" "$(run "$T/a" 'gh pr create --title x')" 2; check "  审计 deny:raw-pr-write" "$(last)" deny:raw-pr-write

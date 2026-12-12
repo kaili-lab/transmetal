@@ -12,13 +12,19 @@
 # runs step by step can stop halfway or reach further than it should.
 #
 # A worktree holds one task at a time (see active-card.sh), so "this task's files"
-# is "this worktree's temp locations":
+# is "this worktree's temp locations". The exception is .playwright-mcp/, which any
+# browser started in this worktree writes to, dev-flow or not: there only files changed
+# after this task started (active-card-since, else the card pointer's own time) are its
+# own. Older ones are left and listed; with neither time known, all are left (2026-12-12:
+# four files of unknown origin were deleted and their names never printed). Another
+# session's browser files written while this task ran still cannot be told apart.
 #   $GIT_DIR/dev-flow/tmp/                        hand-made temp files, dispatcher output
 #   <worktree>/.playwright-mcp/                   browser snapshots, logs, screenshots
 #   $DEVFLOW_STATE_DIR/transport/<worktree-key>/  review prompts left by a killed dispatch
 #
 # Screenshots may be the only copy of evidence: with an active card they move to
 # the card's assets/playwright/ first. Light tasks have no card, so they go too.
+# The full list of browser files is appended to $GIT_DIR/dev-flow/cleanup-files.log before they are deleted.
 #
 # Refuses a location that is a symlink, sits directly under a symlink, or overlaps
 # the card folders. Everything else is untouched, including review fingerprints,
@@ -101,11 +107,11 @@ touches_cards() {
   return 1
 }
 
-# Moves, never overwrites: two tasks can reuse a screenshot name.
+# Moves, never overwrites: two tasks can reuse a screenshot name. $2: the task-start file.
 keep_screenshots() {
   [ -n "$CARD" ] || return 0
   local dest="$CARD/assets/playwright"
-  find "$1" -type f -name '*.png' -print0 | while IFS= read -r -d '' file; do
+  find "$1" -type f -name '*.png' -newer "$2" -print0 | while IFS= read -r -d '' file; do
     mkdir -p "$dest" || exit 1
     base="$(basename "$file")"
     to="$dest/$base"; n=1
@@ -115,26 +121,29 @@ keep_screenshots() {
 }
 
 FAILED=0
-clean_location() {
-  local dir="$1" count
-  [ -e "$dir" ] || [ -L "$dir" ] || return 0
+# 0: exists and may be cleaned.
+usable() {
+  local dir="$1"
+  [ -e "$dir" ] || [ -L "$dir" ] || return 1
   if [ -L "$dir" ] || [ -L "$(dirname "$dir")" ] || [ ! -d "$dir" ]; then
     echo "task-cleanup: refused (not a plain directory, or under a symlink): $dir" >&2
-    FAILED=1; return 0
+    FAILED=1; return 1
   fi
   if touches_cards "$dir"; then
     echo "task-cleanup: refused (overlaps the card folders): $dir" >&2
-    FAILED=1; return 0
+    FAILED=1; return 1
   fi
+  return 0
+}
+
+clean_location() {
+  local dir="$1" count
+  usable "$dir" || return 0
   count="$(find "$dir" -mindepth 1 2>/dev/null | wc -l | tr -d ' ')"
   [ "$count" -gt 0 ] || return 0
   if [ "$DRY" -eq 1 ]; then
     echo "将清理: ${dir}（${count} 项）"
     return 0
-  fi
-  if [ "$dir" = "$PLAYWRIGHT_DIR" ] && ! keep_screenshots "$dir"; then
-    echo "task-cleanup: could not move screenshots to the card, left in place: $dir" >&2
-    FAILED=1; return 0
   fi
   find "$dir" -mindepth 1 -delete 2>/dev/null
   if [ -n "$(find "$dir" -mindepth 1 -print -quit 2>/dev/null)" ]; then
@@ -142,6 +151,47 @@ clean_location() {
     FAILED=1; return 0
   fi
   echo "已清理: ${dir}（${count} 项）"
+}
+
+list_names() {
+  printf '%s\n' "$1" | head -n 20 | sed 's/^/  /'
+  [ "$(count_names "$1")" -le 20 ] || echo "  ……（只列前 20 条）"
+}
+count_names() { if [ -n "$1" ]; then printf '%s\n' "$1" | wc -l | tr -d ' '; else echo 0; fi; }
+
+clean_playwright() {
+  local dir="$PLAYWRIGHT_DIR" since="" f mine="" kept
+  usable "$dir" || return 0
+  for f in "$STATE/active-card-since" "$STATE/active-card"; do
+    [ -f "$f" ] && { since="$f"; break; }
+  done
+  if [ -n "$since" ]; then
+    mine="$(find "$dir" -mindepth 1 ! -type d -newer "$since" 2>/dev/null)"
+    kept="$(find "$dir" -mindepth 1 ! -type d ! -newer "$since" 2>/dev/null)"
+  else
+    kept="$(find "$dir" -mindepth 1 ! -type d 2>/dev/null)"
+  fi
+  if [ -n "$mine" ]; then
+    if [ "$DRY" -eq 1 ]; then echo "将清理: ${dir}（$(count_names "$mine") 项）"; else echo "清理: ${dir}（$(count_names "$mine") 项）"; fi
+    list_names "$mine"
+  fi
+  if [ -n "$kept" ]; then
+    if [ -n "$since" ]; then echo "保留: ${dir} 里 $(count_names "$kept") 项早于本任务开始，分不出是谁的，没有删："
+    else echo "保留: ${dir} 里 $(count_names "$kept") 项，不知道本任务何时开始，没有删："; fi
+    list_names "$kept"
+  fi
+  { [ "$DRY" -eq 0 ] && [ -n "$mine" ]; } || return 0
+  printf '%s\n' "$(date '+%F %T')" "$mine" >> "$STATE/cleanup-files.log" 2>/dev/null
+  if ! keep_screenshots "$dir" "$since"; then
+    echo "task-cleanup: could not move screenshots to the card, left in place: $dir" >&2
+    FAILED=1; return 0
+  fi
+  find "$dir" -mindepth 1 ! -type d -newer "$since" -delete 2>/dev/null
+  find "$dir" -mindepth 1 -type d -empty -delete 2>/dev/null
+  if [ -n "$(find "$dir" -mindepth 1 ! -type d -newer "$since" -print -quit 2>/dev/null)" ]; then
+    echo "task-cleanup: not fully removed: $dir" >&2
+    FAILED=1
+  fi
 }
 
 report_leftovers() {
@@ -170,7 +220,7 @@ if review_running; then
 fi
 
 clean_location "$STATE/tmp"
-clean_location "$PLAYWRIGHT_DIR"
+clean_playwright
 clean_location "$TRANSPORT_ROOT/$(devflow_worktree_key "$ROOT")"
 report_leftovers
 exit "$FAILED"
