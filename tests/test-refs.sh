@@ -9,21 +9,24 @@ from pathlib import Path
 flow = Path(sys.argv[1])
 # the public entry documents, English and Chinese; a missing one fails instead of being skipped
 entry = [flow / n for n in ("README.md", "README.zh-CN.md", "DESIGN.md", "DESIGN.zh-CN.md")]
-docs = list((flow / "core").rglob("*.md")) + list((flow / "adapters").rglob("*.md")) + entry + list((flow / "docs").rglob("*.md"))
+# the example guides get the same link check; the artifacts they introduce are another project's records
+guides = [flow / "examples" / n for n in ("README.md", "README.zh-CN.md")]
+docs = list((flow / "core").rglob("*.md")) + list((flow / "adapters").rglob("*.md")) + entry + guides + list((flow / "docs").rglob("*.md"))
 fail = 0
 # entry documents link with Markdown links, which the backtick patterns below do not see
 link = re.compile(r"\]\((?!https?://|mailto:|#)([^)\s#]+)(?:#[^)\s]*)?\)")
 assert [m.group(1) for m in link.finditer("[a](core/x.md#s) [b](https://e.com/y) [c](#z)")] == ["core/x.md"], "positive control failed (link)"
-for d in entry:
+for d in entry + guides:
+    name = d.relative_to(flow)
     if not d.exists():
-        print(f"  not ok  缺对外文档 {d.name}"); fail += 1
+        print(f"  not ok  缺对外文档 {name}"); fail += 1
         continue
     links = [(i, m.group(1)) for i, line in enumerate(d.read_text(encoding="utf-8").splitlines(), 1) for m in link.finditer(line)]
     if not links:
-        print(f"  not ok  {d.name} 里一条相对链接都没读到"); fail += 1
+        print(f"  not ok  {name} 里一条相对链接都没读到"); fail += 1
     for i, p in links:
-        if not (flow / p).exists():
-            print(f"  not ok  {d.name}:{i} -> {p} 不存在"); fail += 1
+        if not (d.parent / p).exists():
+            print(f"  not ok  {name}:{i} -> {p} 不存在"); fail += 1
 # agents/ and a bare metrics/ are the old flow's layout; listing them here makes any such
 # leftover path fail, because neither directory exists in this repository.
 ref = re.compile(r"`(?:<flow>/)?((?:core|scripts|adapters|install|profiles|tests|docs|agents|metrics)/[A-Za-z0-9_./-]+)`")
@@ -113,6 +116,17 @@ for d in scan + [x for x in entry if x.exists()]:
     for i, line in enumerate(d.read_text(encoding="utf-8").splitlines(), 1):
         if bad.search(line):
             print(f"  not ok  {d.relative_to(flow)}:{i} 含项目或机器专有内容：{line.strip()[:100]}"); fail += 1
+# examples/ holds real records of a public project: its name, its card ids and the review model
+# belong there. Machine paths, e-mail addresses, session ids and this user's name do not.
+user = os.environ.get("USER", "")
+private = re.compile("|".join(fixed[:2] + [r"[\w.+-]+@[\w-]+\.[\w.]+", r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"] + ([word(user)] if len(user) >= 3 else [])), re.IGNORECASE)
+assert all(private.search(x) for x in ("/Users/someone/x", "a.b@example.com", "01234567-89ab-cdef-0123-456789abcdef")) and not private.search("REQ-2026-0001 claude:sonnet @ v0.1"), "positive control failed (examples)"
+shown = [d for d in sorted((flow / "examples").rglob("*")) if d.is_file() and d.name != ".DS_Store"]
+for d in shown:
+    for i, line in enumerate(d.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if private.search(line):
+            print(f"  not ok  {d.relative_to(flow)}:{i} 含机器路径、邮箱、会话号或用户名：{line.strip()[:100]}"); fail += 1
+print(f"  examples/：已扫 {len(shown)} 个文件")
 # Publish denylist: words that must never reach the public copy (employer, product and
 # tracker names, real ids). The list lives outside the repository for the same reason as
 # above. Unlike the scan above it covers every file type and every path, this one included.

@@ -26,7 +26,7 @@
 set -u
 ALLOW=(
   README.md README.zh-CN.md DESIGN.md DESIGN.zh-CN.md LICENSE VERSION .gitignore
-  adapters core docs install profiles/example scripts tests
+  adapters core docs examples install profiles/example scripts tests
 )
 refuse() { echo "export-public: $1" >&2; exit 2; }
 fail() { echo "export-public: $1" >&2; exit 1; }

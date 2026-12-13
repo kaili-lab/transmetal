@@ -1,0 +1,17 @@
+## Handoff: REQ-2026-0001 文章 slug 保留词
+- 改动: `article-versions.ts`（清单、`slug-reserved`、`slugErrors` 检查）、`ai-slug.ts`（候选过滤）、`article-editor.tsx`（报错文字和定位）；测试 4 个文件；docs/product 6 个文件。提交 `1235066`。
+- 工具与流程: claude · claude-opus-5-5 · v0.1+c564422 · 用户补的保证：无
+- Oracle: 69 个新用例先红（`assets/oracle-red.txt`）→ 全绿；去掉检查 56 个失败，清单少一个词 5 个失败，均已还原。
+- 验证: `pnpm check` 0（721 用例）、`pnpm build` 0、`wrangler deploy --dry-run` 0、`suite-ack` site 通过；`pnpm test:admin` 退出码 1（72 通过、1 失败，T4.2 空列表页溢出，基准产品代码上同样失败）。没跑：`pnpm test:e2e`（会清空本地库，未授权）、真实 AI 平台调用、深色截图（`assets/after-feed-1440-dark.png` 实际是浅色，不能当证据）、线上。S1–S8 和照旧对照均 pass。
+- Review:
+  - 代码审查: code-reviewer · Correctness + Integration · 通过 · 0 Critical / 0 Warning · 1 条 Suggestion 未做（见遗留）
+  - solution-reviewer / card-reviewer / gap-finder: n/a（Standard）
+  - 结论回传: all normal（第 1 次派发撞额度，无结论；第 2 次完整返回）
+  - 传输: claude:sonnet
+- 质量: 概念/抽象检查 yes · 0/0；公开边界检查 no
+- 核对单: 见 checklist.md
+- 运行态: 已停（3100、3200 端口空闲）。本地库 15 张业务表与备份一致。
+- 卡片: REQ-2026-0001 · solutions/2026/REQ-2026-0001-article-slug-reserved-words/solution.md
+- 基线回写: requirements.md D-181 行、decisions.md D-198、article-state-cases.md、todo.md、implementation-plan.md、README.md
+- 复盘素材: 见 metrics/retro-notes.md 同日一行
+- 遗留: ① 测试只能发现清单少词，发现不了多词（审查建议加一条相等断言）；② T4.2 后台用例在基准上就失败；③ 合并由用户决定，合并到 main 会触发生产部署。

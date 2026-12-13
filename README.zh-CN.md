@@ -1,6 +1,6 @@
 # Transmetal
 
-[English](README.md) · **简体中文** · [设计说明](DESIGN.zh-CN.md)
+[English](README.md) · **简体中文** · [设计说明](DESIGN.zh-CN.md) · [真实任务示例](examples/README.zh-CN.md)
 
 <!-- 预留：个人站「交互式快速入门」的链接 -->
 
@@ -163,6 +163,7 @@ tests/test-ship-gate.sh
 | `profiles/example/` | 项目配置模板 |
 | `tests/` | 改了任何脚本都要跑 `tests/run.sh` |
 | `docs/` | [当前状态](docs/status.md)和 [CHANGELOG](docs/CHANGELOG.md) |
+| `examples/` | [一个真实任务的记录](examples/README.zh-CN.md)：需求卡、审查、handoff 和度量数据 |
 
 改脚本前先读 `core/design-principles.md`。改规则文字时，按 `core/evals.md` 跑相关的回放用例，没有用例覆盖就写明。
 

@@ -1,6 +1,6 @@
 # Transmetal
 
-**English** · [简体中文](README.zh-CN.md) · [Design notes](DESIGN.md)
+**English** · [简体中文](README.zh-CN.md) · [Design notes](DESIGN.md) · [Example run](examples/README.md)
 
 <!-- Reserved: link to the interactive quick start on the personal site -->
 
@@ -164,6 +164,7 @@ Treat this as source code you own, in the spirit of shadcn/ui.
 | `profiles/example/` | Project profile template |
 | `tests/` | Run `tests/run.sh` after changing any script |
 | `docs/` | [Status](docs/status.md) and [changelog](docs/CHANGELOG.md) |
+| `examples/` | [Records of one real task](examples/README.md): requirement card, review, handoff and metrics |
 
 The current version is in [VERSION](VERSION). It is early and has one maintainer. By default it does not wait for CI after opening a PR, and it says so in its report.
 
